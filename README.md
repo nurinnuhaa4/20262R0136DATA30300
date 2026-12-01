@@ -74,14 +74,14 @@ series?**
 
 The project uses historical EUR/USD exchange-rate data.
 
-  Attribute              Description
-  ---------------------- -------------------------------
-  Financial instrument   EUR/USD
-  Market                 Foreign Exchange (FX)
-  Data frequency         Daily
-  Target variable        Daily logarithmic returns
-  Sequence length        64 trading days
-  Main model             Variational Autoencoder (VAE)
+| Attribute | Description |
+|---|---|
+| Financial instrument | EUR/USD |
+| Market | Foreign Exchange (FX) |
+| Data frequency | Daily |
+| Target variable | Daily logarithmic returns |
+| Sequence length | 64 trading days |
+| Main model | Variational Autoencoder (VAE) |
 
 The historical exchange-rate observations are used to calculate daily
 logarithmic returns.
@@ -212,15 +212,15 @@ Where:
 
 The initial training configuration will use:
 
-  Parameter          Initial Configuration
-  ------------------ -------------------------------------
-  Model              Variational Autoencoder
-  Input dimension    64
-  Latent dimension   16
-  Optimizer          Adam
-  Batch size         64
-  Initial epochs     50
-  Loss               Reconstruction loss + KL divergence
+| Parameter | Initial Configuration |
+|---|---|
+| Model | Variational Autoencoder |
+| Input dimension | 64 |
+| Latent dimension | 16 |
+| Optimizer | Adam |
+| Batch size | 64 |
+| Initial epochs | 50 |
+| Loss | Reconstruction loss + KL divergence |
 
 The VAE objective combines reconstruction loss and KL divergence.
 
@@ -446,32 +446,11 @@ Historical EUR/USD Exchange Rates
 
 The project is divided into three main responsibilities.
 
-  -----------------------------------------------------------------------
-  Member            Name              Responsibility    Main Tasks
-  ----------------- ----------------- ----------------- -----------------
-  Member 1          \[Insert Name\]   Data Preparation  Data collection,
-                                      & Financial       cleaning,
-                                      Analysis          preprocessing,
-                                                        EDA, descriptive
-                                                        statistics
-
-  Member 2          \[Insert Name\]   Model Development VAE architecture,
-                                      & Training        model training,
-                                                        hyperparameter
-                                                        experiments,
-                                                        synthetic data
-                                                        generation
-
-  Member 3          Nuhaa             Evaluation,       Literature
-                                      Baselines &       review,
-                                      Research          statistical
-                                                        baselines,
-                                                        quantitative and
-                                                        qualitative
-                                                        evaluation,
-                                                        results
-                                                        interpretation
-  -----------------------------------------------------------------------
+| Member | Responsibility | Main Tasks |
+|---|---|---|
+| Member 1 | Data Preparation & Financial Analysis | Data collection, cleaning, preprocessing, EDA, descriptive statistics |
+| Member 2 | Model Development & Training | VAE architecture, model training, hyperparameter experiments, synthetic data generation |
+| Member 3 | Evaluation, Baselines & Research | Literature review, statistical baselines, quantitative and qualitative evaluation, results interpretation |
 
 All team members will contribute to research design, code integration,
 documentation, and the final presentation.
@@ -525,29 +504,16 @@ synthetic-fx-generation/
 
 ### Directory Description
 
-  -----------------------------------------------------------------------
-  Directory                           Purpose
-  ----------------------------------- -----------------------------------
-  `data/raw/`                         Original historical financial data
-
-  `data/processed/`                   Cleaned and preprocessed datasets
-
-  `notebooks/`                        Data exploration, preprocessing,
-                                      training, and evaluation notebooks
-
-  `src/`                              Reusable Python source code
-
-  `outputs/figures/`                  Generated plots and evaluation
-                                      figures
-
-  `outputs/synthetic_samples/`        Generated synthetic financial
-                                      sequences
-
-  `reports/`                          Research notes and literature
-                                      review
-
-  `presentation/`                     Final presentation materials
-  -----------------------------------------------------------------------
+| Directory | Purpose |
+|---|---|
+| `data/raw/` | Original historical financial data |
+| `data/processed/` | Cleaned and preprocessed datasets |
+| `notebooks/` | Data exploration, preprocessing, training, and evaluation notebooks |
+| `src/` | Reusable Python source code |
+| `outputs/figures/` | Generated plots and evaluation figures |
+| `outputs/synthetic_samples/` | Generated synthetic financial sequences |
+| `reports/` | Research notes and literature review |
+| `presentation/` | Final presentation materials |
 
 Large datasets and model checkpoints may be stored separately if they
 exceed GitHub's practical file-size limits. Instructions for obtaining
@@ -557,40 +523,40 @@ or reproducing these files should be documented.
 
 The project uses the following tools and libraries:
 
-  Tool / Library     Purpose
-  ------------------ -----------------------------------------------
-  Python             Main programming language
-  PyTorch            VAE implementation and model training
-  NumPy              Numerical computation and array processing
-  Pandas             Financial data processing
-  Matplotlib         Data visualization
-  Seaborn            Statistical visualization
-  SciPy              Statistical analysis and Wasserstein distance
-  Scikit-learn       Data preprocessing and standardization
-  Statsmodels        Autocorrelation analysis
-  Jupyter Notebook   Experimentation and documentation
-  Google Colab       Cloud-based development and execution
-  GitHub             Version control and team collaboration
+| Tool / Library | Purpose |
+|---|---|
+| Python | Main programming language |
+| PyTorch | VAE implementation and model training |
+| NumPy | Numerical computation and array processing |
+| Pandas | Financial data processing |
+| Matplotlib | Data visualization |
+| Seaborn | Statistical visualization |
+| SciPy | Statistical analysis and Wasserstein distance |
+| Scikit-learn | Data preprocessing and standardization |
+| Statsmodels | Autocorrelation analysis |
+| Jupyter Notebook | Experimentation and documentation |
+| Google Colab | Cloud-based development and execution |
+| GitHub | Version control and team collaboration |
 
 ## 10. Project Progress
 
 The table below tracks the major project milestones.
 
-  Stage          Task                                         Status
-  -------------- -------------------------------------------- -------------
-  Research       Define research question and objectives      In Progress
-  Data           Collect EUR/USD historical data              Pending
-  Data           Clean and preprocess financial data          Pending
-  Data           Perform exploratory data analysis            Pending
-  Model          Implement VAE architecture                   Pending
-  Model          Train and validate VAE                       Pending
-  Generation     Generate synthetic return sequences          Pending
-  Evaluation     Implement Gaussian baseline                  Pending
-  Evaluation     Implement block bootstrap baseline           Pending
-  Evaluation     Conduct quantitative evaluation              Pending
-  Evaluation     Conduct qualitative evaluation               Pending
-  Results        Interpret and compare experimental results   Pending
-  Finalization   Prepare final report and presentation        Pending
+| Stage | Task | Status |
+|---|---|---|
+| Research | Define research question and objectives | In Progress |
+| Data | Collect EUR/USD historical data | Pending |
+| Data | Clean and preprocess financial data | Pending |
+| Data | Perform exploratory data analysis | Pending |
+| Model | Implement VAE architecture | Pending |
+| Model | Train and validate VAE | Pending |
+| Generation | Generate synthetic return sequences | Pending |
+| Evaluation | Implement Gaussian baseline | Pending |
+| Evaluation | Implement block bootstrap baseline | Pending |
+| Evaluation | Conduct quantitative evaluation | Pending |
+| Evaluation | Conduct qualitative evaluation | Pending |
+| Results | Interpret and compare experimental results | Pending |
+| Finalization | Prepare final report and presentation | Pending |
 
 *Progress will be updated as the project develops.*
 
