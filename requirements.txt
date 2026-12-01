@@ -1,0 +1,19 @@
+# Core numerical and data-processing libraries
+numpy
+pandas
+scipy
+scikit-learn
+
+# Deep learning
+torch
+
+# Financial time-series analysis
+statsmodels
+
+# Visualization
+matplotlib
+seaborn
+
+# Notebooks and interactive development
+jupyter
+ipykernel
