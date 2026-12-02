@@ -1,111 +1,30 @@
-# Synthetic Financial Time Series Generation Using Variational Autoencoders
+# Synthetic Financial Time Series Generation
 
-## 1. Project Overview
+This project explores whether generative AI can learn patterns from historical foreign exchange data and use them to generate synthetic financial time series.
+We focus on the EUR/USD exchange rate and use a Variational Autoencoder to generate new sequences of daily exchange-rate returns. We then compare the generated data with actual market data to see how closely it captures the behavior of financial markets.
 
-This project investigates the use of deep generative models to generate
-realistic synthetic financial time series, focusing on daily EUR/USD
-exchange-rate returns.
+## Project Overview
 
-Financial markets exhibit complex statistical characteristics, including
-volatility clustering, fat-tailed return distributions, and temporal
-dependencies. These characteristics make financial time series difficult
-to reproduce using simple statistical models.
+Financial markets do not move in a completely random or predictable way. Exchange rates experience periods of relatively small movements as well as periods of greater volatility. Large price movements also occur more frequently than a simple normal distribution would suggest.
 
-The main objective of this project is to develop a **Variational
-Autoencoder (VAE)** that learns the underlying statistical patterns of
-historical EUR/USD returns and generates synthetic return sequences that
-resemble real foreign exchange market behaviour.
+Our goal is to basically find out whether a generative model can learn some of those characteristics from historical financial data and reproduce them in newly generated sequences.
+We focus on generating synthetic data and evaluating how closely it resembles actual financial market behaviour.
 
-The generated sequences will be evaluated against real financial data
-and statistical baselines to determine how effectively the VAE captures
-important financial characteristics.
+## Research Question
 
-## 2. Research Motivation
+Can a variational autoencoder learn the statistical characteristics of foreign exchange markets and generate realistic synthetic financial time series?
 
-Synthetic financial data can be useful for financial research,
-simulation, risk analysis, and testing quantitative models. However,
-generating realistic financial data is challenging because financial
-returns do not always follow a normal distribution and may exhibit
-complex temporal behaviour.
+## Dataset
 
-In particular, financial return series commonly demonstrate:
+We use historical EUR/USD reference exchange rates published by the European Central Bank
+Frequency: Daily reference rates on published working dats
+Variable: Daily log returns
+Sequence length: 64 observations
 
--   **Volatility clustering:** Periods of high volatility tend to be
-    followed by high-volatility periods, while calm periods tend to be
-    followed by calm periods.
--   **Fat-tailed distributions:** Extreme positive and negative returns
-    occur more frequently than predicted by a normal distribution.
--   **Temporal dependence:** Financial observations may contain
-    statistical dependencies across time.
--   **Extreme market movements:** Financial markets occasionally
-    experience unusually large price changes.
+(we use daily log returns instead of raw exchange rate values so that allows us to focus on daily fx rate movements. note that ECB reference rates are indicative rates and not prices at which transactions con necessarily be executed)
 
-A generative model should ideally reproduce these characteristics rather
-than simply generate random values with a similar average and standard
-deviation.
 
-## 3. Research Objective
-
-The primary objective is to investigate whether a Variational
-Autoencoder can learn the statistical characteristics of historical
-EUR/USD daily returns and generate realistic synthetic financial time
-series.
-
-The project focuses on:
-
-1.  Learning the distribution of historical EUR/USD daily returns.
-2.  Generating synthetic sequences of 64 consecutive trading-day returns
-    using a VAE.
-3.  Evaluating the statistical similarity between real and synthetic
-    financial data.
-4.  Examining whether the generated sequences reproduce volatility
-    clustering, fat tails, and extreme market movements.
-5.  Comparing the VAE against simpler statistical generation methods.
-
-### Research Question
-
-**Can a Variational Autoencoder learn the statistical characteristics of
-foreign exchange markets and generate realistic synthetic financial time
-series?**
-
-## 4. Dataset
-
-### EUR/USD Exchange Rate
-
-The project uses historical EUR/USD exchange-rate data.
-
-| Attribute | Description |
-|---|---|
-| Financial instrument | EUR/USD |
-| Market | Foreign Exchange (FX) |
-| Data frequency | Daily |
-| Target variable | Daily logarithmic returns |
-| Sequence length | 64 trading days |
-| Main model | Variational Autoencoder (VAE) |
-
-The historical exchange-rate observations are used to calculate daily
-logarithmic returns.
-
-### Logarithmic Returns
-
-Instead of modelling raw exchange-rate levels, the project models daily
-logarithmic returns.
-
-**Formula:**
-
-`r_t = ln(P_t / P_(t-1))`
-
-Where:
-
--   `r_t` = daily logarithmic return at time t
--   `P_t` = exchange rate at time t
--   `P_(t-1)` = exchange rate at the previous observation
-
-Returns provide a more suitable representation of daily financial
-movements and allow the model to focus on changes in exchange rates
-rather than their absolute levels.
-
-## 5. Methodology
+## Methodology
 
 The project is divided into three main stages:
 
