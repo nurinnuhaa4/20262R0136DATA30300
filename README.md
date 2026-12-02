@@ -49,8 +49,9 @@ The preprocessing procedure includes:
     deviation only.
 -   Creating sliding windows containing 64 consecutive trading-day
     returns.
--   Ensuring that windows do not overlap across training, validation,
-    and testing sets.
+-   Ensuring that no window crosses the boundary between the training,
+    validation, and testing sets (windows overlap inside each set, but
+    are built separately for each one).
 -   Converting processed sequences into NumPy arrays or PyTorch tensors.
 -   Saving preprocessing parameters for inverse transformation of
     generated data.
@@ -58,19 +59,88 @@ The preprocessing procedure includes:
 The processed training arrays will be prepared for direct loading into a
 PyTorch DataLoader.
 
+#### Data preparation details
+
+Everything is in `notebooks/02_preprocessing.ipynb`, using the functions in
+`src/data_preprocessing.py`.
+
+-   **Source:** ECB euro foreign exchange reference rates, full history
+    (`eurofxref-hist.zip`), `USD` column = US dollars per 1 euro.
+-   **Fixed end date:** `END_DATE = 2026-12-01`. The ECB adds a row every
+    working day, so we fix the end date to keep the dataset (and the test
+    period) the same every time the notebook runs.
+-   **Cleaning:** 7,148 observations from 1999-01-04 to 2026-12-01. No
+    missing, duplicate, non-numeric or non-positive rates were found, so
+    nothing was dropped. Missing days (weekends, holidays) are not filled
+    in; each published rate is the next observation.
+-   **Returns:** `r_t = ln(P_t / P_{t-1})`, giving 7,147 returns. Each
+    return belongs to the split of its own date.
+-   **Standardization:** training mean `-1.6288e-05` and std `0.0059995`
+    (population std, `ddof=0`), saved in `standardization_params.json`.
+
+| Split | Period | Returns | 64-step windows |
+|---|---|---|---|
+| Train | 1999-01-05 to 2022-12-30 | 6,146 | 6,083 |
+| Validation | 2023-01-02 to 2024-12-31 | 511 | 448 |
+| Test | 2025-01-02 to 2026-12-01 | 490 | 427 |
+
+Files written to `data/processed/` when the notebook runs:
+
+| File | Contents |
+|---|---|
+| `X_train.npy`, `X_val.npy`, `X_test.npy` | standardized windows, shape `(n_windows, 64)`, float32 |
+| `window_dates_<split>.csv` | start and end date of every window, same order as the arrays |
+| `returns_<split>.csv` | date, previous date, gap in days, rate, `log_return`, `z_return` |
+| `eurusd_daily_rates.csv`, `eurusd_log_returns.csv` | cleaned rates and all returns |
+| `standardization_params.json` | training mean/std, end date and split dates |
+
+To use the data in another notebook:
+
+```python
+from src import data_preprocessing as dp
+
+zip_path = dp.download_ecb_zip("data/raw/eurofxref-hist.zip")
+data = dp.prepare_dataset(zip_path, end_date="2026-12-01")
+X_train = data["windows"]["train"]
+X_val = data["windows"]["val"]
+params = data["params"]
+```
+
+`download_ecb_zip` skips the download if the zip is already there. Keep
+`end_date="2026-12-01"` so everyone gets exactly the same data.
+
+Generated samples go back to log-return units with
+`dp.inverse_standardize(samples, params)`. Keep `X_test` aside until the
+final evaluation; use `X_val` for model selection.
+
+Notes for training and evaluation:
+
+-   The values are standardized returns (roughly -8 to 7), not values
+    between 0 and 1, so the VAE reconstruction loss should be MSE rather
+    than binary cross-entropy.
+-   Neighbouring windows share 63 of 64 values. For distribution
+    statistics on real data, use the return series (e.g.
+    `returns_test.csv`), not the flattened windows, otherwise most days
+    get counted up to 64 times.
+-   Validation and test returns are calmer than training (daily std about
+    0.0043 vs 0.0060).
+
 #### Exploratory Data Analysis (EDA)
 
-Exploratory analysis will be conducted to understand the statistical
-properties of the real EUR/USD market.
+Exploratory analysis (`notebooks/01_data_exploration.ipynb`) looks at the
+statistical properties of the real EUR/USD market. All statistics use the
+training period (1999-2022) only; the full-history charts mark the
+training, validation and test periods.
 
-Planned visualizations include:
+Visualizations include:
 
 -   Historical EUR/USD exchange-rate chart.
 -   Daily logarithmic-return chart.
--   Histogram of daily returns.
--   Rolling volatility chart using a 20-day rolling standard deviation.
--   Autocorrelation plot of daily returns.
--   Autocorrelation plot of absolute returns.
+-   Histogram of daily returns with a normal comparison, and a Q-Q plot.
+-   Rolling volatility chart using a 20-observation rolling standard deviation.
+-   Autocorrelation plots of daily, absolute and squared returns.
+-   Volatility clustering: chance of a large move given the previous 20
+    days' volatility, and real vs shuffled autocorrelation.
 
 Descriptive statistics will also be calculated, including:
 
@@ -80,6 +150,7 @@ Descriptive statistics will also be calculated, including:
 -   Skewness
 -   Excess kurtosis
 -   Selected extreme return quantiles
+-   Number of returns beyond 2-5 standard deviations vs a normal distribution
 
 ### 5.2 Model Development and Training
 
@@ -464,9 +535,9 @@ The table below tracks the major project milestones.
 | Stage | Task | Status |
 |---|---|---|
 | Research | Define research question and objectives | In Progress |
-| Data | Collect EUR/USD historical data | Pending |
-| Data | Clean and preprocess financial data | Pending |
-| Data | Perform exploratory data analysis | Pending |
+| Data | Collect EUR/USD historical data | Done |
+| Data | Clean and preprocess financial data | Done |
+| Data | Perform exploratory data analysis | Done |
 | Model | Implement VAE architecture | Pending |
 | Model | Train and validate VAE | Pending |
 | Generation | Generate synthetic return sequences | Pending |

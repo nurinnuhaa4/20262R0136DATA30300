@@ -309,3 +309,33 @@ def save_windows(arrays, dates, folder):
 def load_windows(folder, names=("train", "val", "test")):
     folder = Path(folder)
     return {name: np.load(folder / f"X_{name}.npy") for name in names}
+
+
+def prepare_dataset(zip_path, end_date, splits=DEFAULT_SPLITS, length=SEQUENCE_LENGTH, currency="USD"):
+    raw = read_ecb_rates(zip_path, currency=currency)
+    rates, dropped = clean_rates(raw, end_date=end_date)
+    returns = add_log_returns(rates)
+    parts = split_by_date(returns, splits)
+    params = fit_standardizer(parts["train"]["log_return"])
+    scaled = add_standardized_column(parts, params)
+    windows, dates = build_windows(scaled, column="z_return", length=length)
+    for name in windows:
+        check_windows(windows[name], dates[name], scaled[name], column="z_return", length=length)
+    return {
+        "rates": rates,
+        "dropped": dropped,
+        "returns": returns,
+        "splits": scaled,
+        "params": params,
+        "windows": windows,
+        "window_dates": dates,
+    }
+
+
+def load_processed(folder, names=("train", "val", "test")):
+    folder = Path(folder)
+    return {
+        "windows": load_windows(folder, names),
+        "splits": {name: load_split(folder / f"returns_{name}.csv") for name in names},
+        "params": load_params(folder / "standardization_params.json"),
+    }
