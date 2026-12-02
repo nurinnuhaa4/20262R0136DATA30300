@@ -99,13 +99,19 @@ To use the data in another notebook:
 ```python
 from src import data_preprocessing as dp
 
-data = dp.prepare_dataset("data/raw/eurofxref-hist.zip", end_date="2026-12-01")
+zip_path = dp.download_ecb_zip("data/raw/eurofxref-hist.zip")
+data = dp.prepare_dataset(zip_path, end_date="2026-12-01")
 X_train = data["windows"]["train"]
+X_val = data["windows"]["val"]
 params = data["params"]
 ```
 
+`download_ecb_zip` skips the download if the zip is already there. Keep
+`end_date="2026-12-01"` so everyone gets exactly the same data.
+
 Generated samples go back to log-return units with
-`dp.inverse_standardize(samples, params)`.
+`dp.inverse_standardize(samples, params)`. Keep `X_test` aside until the
+final evaluation; use `X_val` for model selection.
 
 Notes for training and evaluation:
 
