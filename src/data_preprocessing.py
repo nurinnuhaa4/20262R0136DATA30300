@@ -235,3 +235,76 @@ def split_summary(parts):
             "std": part["log_return"].std(ddof=0),
         }
     return pd.DataFrame(rows).T
+
+
+SEQUENCE_LENGTH = 64
+
+
+def make_windows(values, length=SEQUENCE_LENGTH, stride=1):
+    values = np.asarray(values, dtype="float64")
+    if values.ndim != 1:
+        raise ValueError("Expected a 1-D series of returns")
+    if length <= 0 or stride <= 0:
+        raise ValueError("Window length and stride must be positive")
+    if len(values) < length:
+        raise ValueError(f"Need at least {length} observations, got {len(values)}")
+    windows = np.lib.stride_tricks.sliding_window_view(values, length)[::stride]
+    return np.ascontiguousarray(windows, dtype=np.float32)
+
+
+def window_dates(dates, length=SEQUENCE_LENGTH, stride=1):
+    dates = pd.Series(pd.to_datetime(dates)).reset_index(drop=True)
+    starts = np.arange(0, len(dates) - length + 1, stride)
+    return pd.DataFrame({
+        "window": np.arange(len(starts)),
+        "start_row": starts,
+        "start_date": dates.iloc[starts].to_numpy(),
+        "end_date": dates.iloc[starts + length - 1].to_numpy(),
+    })
+
+
+def build_windows(parts, column="z_return", length=SEQUENCE_LENGTH, stride=1):
+    arrays, dates = {}, {}
+    for name, part in parts.items():
+        arrays[name] = make_windows(part[column], length, stride)
+        dates[name] = window_dates(part["date"], length, stride)
+    return arrays, dates
+
+
+def check_windows(windows, dates, part, column="z_return", length=SEQUENCE_LENGTH):
+    problems = []
+    expected_count = len(dates)
+    if windows.dtype != np.float32:
+        problems.append(f"dtype is {windows.dtype}, expected float32")
+    if windows.ndim != 2 or windows.shape != (expected_count, length):
+        problems.append(f"shape is {windows.shape}, expected ({expected_count}, {length})")
+    if not np.isfinite(windows).all():
+        problems.append("non-finite values")
+    if dates["start_date"].min() < part["date"].min() or dates["end_date"].max() > part["date"].max():
+        problems.append("a window reaches outside its split")
+    if not (dates["start_date"].is_monotonic_increasing and (dates["start_date"] <= dates["end_date"]).all()):
+        problems.append("window dates out of order")
+    if not problems:
+        source = part[column].to_numpy(dtype=np.float32)
+        expected = np.stack([source[start:start + length] for start in dates["start_row"]])
+        if not np.array_equal(windows, expected):
+            problems.append("window values do not match the series in order")
+    if problems:
+        raise ValueError("Window checks failed: " + "; ".join(problems))
+    return True
+
+
+def save_windows(arrays, dates, folder):
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for name, windows in arrays.items():
+        paths[name] = folder / f"X_{name}.npy"
+        np.save(paths[name], windows)
+        dates[name].to_csv(folder / f"window_dates_{name}.csv", index=False, date_format="%Y-%m-%d")
+    return paths
+
+
+def load_windows(folder, names=("train", "val", "test")):
+    folder = Path(folder)
+    return {name: np.load(folder / f"X_{name}.npy") for name in names}
