@@ -305,6 +305,7 @@ def save_windows(arrays, dates, folder):
     return paths
 
 
+
 def load_windows(folder, names=("train", "val", "test")):
     folder = Path(folder)
     return {name: np.load(folder / f"X_{name}.npy") for name in names}
