@@ -1,617 +1,197 @@
-# Synthetic Financial Time Series Generation
+# Can a computer make up exchange rates?
 
-This project explores whether generative AI can learn patterns from historical foreign exchange data and use them to generate synthetic financial time series.
-We focus on the EUR/USD exchange rate and use a Variational Autoencoder to generate new sequences of daily exchange-rate returns. We then compare the generated data with actual market data to see how closely it captures the behavior of financial markets.
+This repo is our team's final project for DATA303 Advanced Machine Learning. It's about whether a generative model can make fake financial data that behaves like the real market.
 
-## Project Overview
+There is only one history of the euro against the dollar. If you build a risk model and want to test it on a bad month, you only get the handful of bad months that happened.
 
-Financial markets do not move in a completely random or predictable way. Exchange rates experience periods of relatively small movements as well as periods of greater volatility. Large price movements also occur more frequently than a simple normal distribution would suggest.
+So we gave a small neural network (a VAE) 24 years of daily EUR/USD data and asked it to make up new 64-day stretches of its own. Then we tried to catch it lying.
 
-Our goal is to basically find out whether a generative model can learn some of those characteristics from historical financial data and reproduce them in newly generated sequences.
-We focus on generating synthetic data and evaluating how closely it resembles actual financial market behaviour.
+---
 
-## Research Question
+## Try spotting the fake!
 
-Can a variational autoencoder learn the statistical characteristics of foreign exchange markets and generate realistic synthetic financial time series?
+To understand our project better, we came up with this little game. Each of the panel is 64 working days of EUR/USD which is drawn as the total change from day 0. Some are real stretches from 1999–2022 and the rest were made up by our model.
 
-## Dataset
+![Nine 64-day paths, some real and some generated](figures/spot_the_fake.png)
 
-We use historical EUR/USD reference exchange rates published by the European Central Bank
-Frequency: Daily reference rates on published working dats
-Variable: Daily log returns
-Sequence length: 64 observations
+Try to guess which ones are real
 
-(we use daily log returns instead of raw exchange rate values so that allows us to focus on daily fx rate movements. note that ECB reference rates are indicative rates and not prices at which transactions con necessarily be executed)
+<details>
+<summary>Answer</summary>
 
+Real ones are **A, F, G, I**. Made up by the VAE are **B, C, D, E, H**. If you got it wrong, that's sort of the point. We couldn't tell by eye either!
 
-## Methodology
+</details>
 
-The project is divided into three main stages:
+---
 
-1.  Data Preparation and Financial Analysis
-2.  Model Development and Training
-3.  Evaluation, Baselines, and Research
+## The data
 
-### 5.1 Data Preparation and Financial Analysis
+We use the euro reference rate from the European Central Bank which is how many US dollars one euro buys.
 
-The historical EUR/USD dataset is cleaned and transformed into a format
-suitable for training the VAE.
+* 4 January 1999 to 1 December 2026, 7,148 days
+* weekends and holidays have no rate
 
-The preprocessing procedure includes:
+![EUR/USD from 1999 to 2026](figures/rate_history.png)
 
--   Collecting and cleaning historical EUR/USD exchange-rate data.
--   Sorting observations chronologically.
--   Calculating daily logarithmic returns.
--   Removing undefined returns caused by missing previous observations.
--   Splitting the dataset chronologically into training, validation, and
-    testing periods.
--   Standardizing returns using the training-set mean and standard
-    deviation only.
--   Creating sliding windows containing 64 consecutive trading-day
-    returns.
--   Ensuring that no window crosses the boundary between the training,
-    validation, and testing sets (windows overlap inside each set, but
-    are built separately for each one).
--   Converting processed sequences into NumPy arrays or PyTorch tensors.
--   Saving preprocessing parameters for inverse transformation of
-    generated data.
+The rate itself wanders between 0.83 and 1.60 so there's no normal level for a model to learn. We work with daily log returns, `r_t = ln(P_t / P_{t-1})` which always hover around zero.
 
-The processed training arrays will be prepared for direct loading into a
-PyTorch DataLoader.
+Then we
 
-#### Data preparation details
+1. split by date, train on 1999–2022, tune on 2023–2024, test on 2025–2026 so the model doesnt see the future
+2. standardize with the training mean and standard deviation only (std = 0.60% a day)
+3. cut into 64-day windows
 
-Everything is in `notebooks/02_preprocessing.ipynb`, using the functions in
-`src/data_preprocessing.py`.
-
--   **Source:** ECB euro foreign exchange reference rates, full history
-    (`eurofxref-hist.zip`), `USD` column = US dollars per 1 euro.
--   **Fixed end date:** `END_DATE = 2026-12-01`. The ECB adds a row every
-    working day, so we fix the end date to keep the dataset (and the test
-    period) the same every time the notebook runs.
--   **Cleaning:** 7,148 observations from 1999-01-04 to 2026-12-01. No
-    missing, duplicate, non-numeric or non-positive rates were found, so
-    nothing was dropped. Missing days (weekends, holidays) are not filled
-    in; each published rate is the next observation.
--   **Returns:** `r_t = ln(P_t / P_{t-1})`, giving 7,147 returns. Each
-    return belongs to the split of its own date.
--   **Standardization:** training mean `-1.6288e-05` and std `0.0059995`
-    (population std, `ddof=0`), saved in `standardization_params.json`.
-
-| Split | Period | Returns | 64-step windows |
+| Split | Period | Returns | Windows |
 |---|---|---|---|
-| Train | 1999-01-05 to 2022-12-30 | 6,146 | 6,083 |
-| Validation | 2023-01-02 to 2024-12-31 | 511 | 448 |
-| Test | 2025-01-02 to 2026-12-01 | 490 | 427 |
+| Train | 1999–2022 | 6,146 | 6,083 |
+| Validation | 2023–2024 | 511 | 448 |
+| Test | 2025–2026 | 490 | 427 |
 
-Files written to `data/processed/` when the notebook runs:
+Windows next to each other share 63 days. So 6,083 training windows sounds big but it's really about 96 separate stretches of market history.
 
-| File | Contents |
-|---|---|
-| `X_train.npy`, `X_val.npy`, `X_test.npy` | standardized windows, shape `(n_windows, 64)`, float32 |
-| `window_dates_<split>.csv` | start and end date of every window, same order as the arrays |
-| `returns_<split>.csv` | date, previous date, gap in days, rate, `log_return`, `z_return` |
-| `eurusd_daily_rates.csv`, `eurusd_log_returns.csv` | cleaned rates and all returns |
-| `standardization_params.json` | training mean/std, end date and split dates |
+---
 
-To use the data in another notebook:
+## Three habits of the real market
 
-```python
-from src import data_preprocessing as dp
+Before building, we needed to know what realistic results means. According to our EDA (`01_data_exploration.ipynb`), we found three things.
 
-zip_path = dp.download_ecb_zip("data/raw/eurofxref-hist.zip")
-data = dp.prepare_dataset(zip_path, end_date="2026-12-01")
-X_train = data["windows"]["train"]
-X_val = data["windows"]["val"]
-params = data["params"]
-```
+**1. Big days happen way more often than a bell curve expects.** 14 days moved more than 4 standard deviations. A normal curve expects about 0.4 of a day in 24 years. Excess kurtosis is 3.1, where a normal curve would give 0. The worst day was −4.7% on 19 Dec 2008.
 
-`download_ecb_zip` skips the download if the zip is already there. Keep
-`end_date="2026-12-01"` so everyone gets exactly the same data.
+![Real returns against a normal curve, log scale](figures/fat_tails.png)
 
-Generated samples go back to log-return units with
-`dp.inverse_standardize(samples, params)`. Keep `X_test` aside until the
-final evaluation; use `X_val` for model selection.
+**2. There are calm stretches and wild stretches.** The 20-day volatility goes from 0.17% (August 2014) up to 2.0% (January 2009) which is more than ten times higher. Also worth knowing that 2023–2026 is calmer than the training years, 0.43% against 0.60%.
 
-Notes for training and evaluation:
+![20-day volatility over time](figures/rolling_vol.png)
 
--   The values are standardized returns (roughly -8 to 7), not values
-    between 0 and 1, so the VAE reconstruction loss should be MSE rather
-    than binary cross-entropy.
--   Neighbouring windows share 63 of 64 values. For distribution
-    statistics on real data, use the return series (e.g.
-    `returns_test.csv`), not the flattened windows, otherwise most days
-    get counted up to 64 times.
--   Validation and test returns are calmer than training (daily std about
-    0.0043 vs 0.0060).
+**3. Big days come in groups.** We can't guess whether tomorrow goes up or down. But we can roughly guess how big the move will be. After a calm month, about 1 day in 100 is a big day. After a wild month, it's about 11 in 100.
 
-#### Exploratory Data Analysis (EDA)
+<p>
+<img src="figures/acf.png" width="49%" alt="Autocorrelation of returns and of their size">
+<img src="figures/big_day_chance.png" width="49%" alt="Chance of a big day by how wild the last 20 days were">
+</p>
 
-Exploratory analysis (`notebooks/01_data_exploration.ipynb`) looks at the
-statistical properties of the real EUR/USD market. All statistics use the
-training period (1999-2022) only; the full-history charts mark the
-training, validation and test periods.
+So the checklist for a good fake was about 0.6% a day, fat tails, calm and wild periods, big days in groups, and an unpredictable direction.
 
-Visualizations include:
+---
 
--   Historical EUR/USD exchange-rate chart.
--   Daily logarithmic-return chart.
--   Histogram of daily returns with a normal comparison, and a Q-Q plot.
--   Rolling volatility chart using a 20-observation rolling standard deviation.
--   Autocorrelation plots of daily, absolute and squared returns.
--   Volatility clustering: chance of a large move given the previous 20
-    days' volatility, and real vs shuffled autocorrelation.
+## The model
 
-Descriptive statistics will also be calculated, including:
+We started from the professor's VAE example from class which was written for images. Our first version didn't learn anything useful. It drew a flat line in every time.
 
--   Mean
--   Standard deviation
--   Minimum and maximum returns
--   Skewness
--   Excess kurtosis
--   Selected extreme return quantiles
--   Number of returns beyond 2-5 standard deviations vs a normal distribution
+It took us a while to see why a normal VAE decoder learns the average of what comes next. For an exchange rate, the average daily move is basically zero so the most correct thing it could draw was a flat line. Technically right but completely useless.
 
-### 5.2 Model Development and Training
+So we changed three things
 
-The main generative model used in this project is a Variational
-Autoencoder (VAE).
-
-The model will be adapted from an image-based VAE implementation to
-operate on financial time-series data.
-
-Unlike an image VAE, the proposed model receives numerical sequences
-containing 64 daily returns.
-
-#### VAE Architecture
-
-The initial architecture consists of:
-
-**Encoder**
-
--   Receives a sequence of 64 standardized daily returns.
--   Uses a fully connected Multi-Layer Perceptron (MLP).
--   Maps the input sequence into a latent representation.
--   Produces the latent mean and variance.
-
-**Latent Space**
-
--   Uses an initial latent dimension of 16.
--   Applies the reparameterization trick to sample latent vectors.
-
-The latent vector is calculated as:
-
-`z = mu + sigma * epsilon`
-
-Where:
-
--   `z` = sampled latent vector
--   `mu` = latent mean
--   `sigma` = latent standard deviation
--   `epsilon` = random noise sampled from a standard normal distribution
-
-**Decoder**
-
--   Receives a sampled latent vector.
--   Reconstructs a sequence of 64 numerical return values.
--   Uses an output layer suitable for continuous financial data.
--   Does not use a sigmoid output activation, allowing both positive and
-    negative returns.
-
-#### Training Configuration
-
-The initial training configuration will use:
-
-| Parameter | Initial Configuration |
-|---|---|
-| Model | Variational Autoencoder |
-| Input dimension | 64 |
-| Latent dimension | 16 |
-| Optimizer | Adam |
-| Batch size | 64 |
-| Initial epochs | 50 |
-| Loss | Reconstruction loss + KL divergence |
-
-The VAE objective combines reconstruction loss and KL divergence.
-
-**Formula:**
-
-`Total VAE Loss = Reconstruction Loss + beta * KL Divergence`
-
-Where:
-
--   Total VAE Loss = overall training objective
--   Reconstruction Loss = measures how accurately the decoder
-    reconstructs the input sequence
--   KL Divergence = measures the difference between the learned latent
-    distribution and the prior distribution
--   beta = weighting coefficient for the KL divergence term
-
-Training and validation losses will be monitored throughout the process.
-
-Additional experiments may investigate:
-
--   Latent dimensions of 8, 16, and 32.
--   Different network sizes.
--   Different KL-divergence weighting values.
--   Generated data quality across model configurations.
-
-The training process will also monitor possible overfitting and
-posterior collapse.
-
-#### Synthetic Data Generation
-
-After training, new latent vectors will be sampled from the VAE prior
-distribution and passed through the decoder.
-
-The initial generation target is at least **1,000 synthetic sequences**,
-each containing 64 daily returns.
-
-Generated sequences will then be:
-
-1.  Converted back into original logarithmic-return units using the
-    saved training-set normalization parameters.
-2.  Checked for finite numerical values.
-3.  Verified to have the expected sequence dimensions.
-4.  Saved for subsequent evaluation.
-
-The generated sequences will represent newly sampled synthetic financial
-data rather than only reconstructed training observations.
-
-### 5.3 Evaluation, Baselines, and Research
-
-The final stage evaluates whether the generated financial data
-reproduces the statistical and temporal characteristics of real FX
-market data.
-
-Both quantitative and qualitative evaluations will be conducted.
-
-#### Statistical Baselines
-
-Two statistical baselines will be implemented to provide reference
-points for evaluating the VAE.
-
-**Baseline 1: Independent Gaussian Generator**
-
--   Estimate the mean and standard deviation from real training returns.
--   Generate random returns from a normal distribution using these
-    estimated parameters.
--   Construct synthetic sequences of 64 returns.
-
-This baseline evaluates whether the VAE learns characteristics beyond a
-simple normal distribution.
-
-**Baseline 2: Historical Block Bootstrap**
-
--   Sample consecutive blocks of historical training returns.
--   Combine sampled blocks to construct synthetic sequences.
--   Document the selected block length.
--   Preserve the 64-day sequence format.
-
-This baseline provides a benchmark for short-term temporal dependence by
-resampling historical observations.
-
-#### Quantitative Evaluation
-
-**A. Distributional Similarity**
-
-The statistical distributions of real and synthetic returns will be
-compared using:
-
--   Mean
--   Standard deviation
--   Skewness
--   Excess kurtosis
--   Selected tail quantiles
--   Wasserstein distance
-
-These metrics help determine whether the VAE reproduces the overall
-distribution of financial returns.
-
-**B. Temporal Characteristics**
-
-Temporal behaviour will be examined through:
-
--   Autocorrelation of daily returns.
--   Autocorrelation of absolute returns.
--   Autocorrelation of squared returns.
--   Dependence at selected lags, including 1, 5, and 10.
-
-Absolute and squared return autocorrelation are particularly useful for
-examining volatility clustering.
-
-**C. Extreme Market Movements**
-
-The evaluation will investigate whether the VAE can reproduce unusually
-large financial movements.
-
-Measurements include:
-
--   Frequency of returns exceeding a fixed absolute-return threshold.
--   95th and 99th percentiles of absolute returns.
--   Comparison of extreme positive and negative movements.
--   Examination of whether the model underestimates or exaggerates
-    extreme returns.
-
-**D. Diversity and Memorization**
-
-The diversity of generated sequences will also be examined.
-
-The analysis includes:
-
--   Checking whether generated sequences differ from one another.
--   Comparing variability across generated windows.
--   Checking for obvious memorization or near-duplicates of training
-    sequences.
-
-#### Qualitative Evaluation
-
-Visual comparisons will be used to assess whether synthetic sequences
-resemble realistic financial return behaviour.
-
-Planned figures include:
-
--   Real and synthetic return-sequence plots.
--   Overlaid return-distribution histograms.
--   Quantile-Quantile (Q-Q) plots.
--   Autocorrelation comparison plots.
--   Rolling or within-window volatility comparisons.
--   Baseline-versus-VAE performance charts.
-
-A comparative statistical table will summarize the evaluation results.
-
-Numerical return distributions will be compared in the same original
-return units. Temporal metrics will be calculated within continuous real
-segments or within individual generated windows to avoid introducing
-artificial transitions between unrelated sequences.
-
-#### Interpretation of Results
-
-The evaluation aims to answer the following questions:
-
-1.  Does the VAE reproduce the overall distribution of FX returns?
-2.  Does it reproduce the level of volatility?
-3.  Does it capture fat tails and extreme returns?
-4.  Does it reproduce volatility clustering?
-5.  Does it improve upon the independent Gaussian baseline?
-6.  How does it compare with historical block bootstrap?
-7.  What are the main limitations of the generated data?
-
-The final conclusions will be based on experimental evidence, including
-cases where the VAE performs poorly on certain metrics.
-
-## 6. Project Workflow
-
-The overall project workflow is summarized below:
-
-``` text
-Historical EUR/USD Exchange Rates
-              |
-              v
-       Data Cleaning
-              |
-              v
-     Calculate Log Returns
-              |
-              v
-     Chronological Data Split
-              |
-              v
-      Standardization
-              |
-              v
-   Create 64-Day Sequences
-              |
-              v
-        Train VAE Model
-              |
-              v
-    Sample Latent Vectors
-              |
-              v
- Generate Synthetic Sequences
-              |
-              v
-     Inverse Standardization
-              |
-              v
-      Evaluation & Analysis
-              |
-       +------+------+
-       |      |      |
-       v      v      v
-  Distribution Volatility  Extreme
-   Analysis    & ACF      Movements
-       |      |      |
-       +------+------+
-              |
-              v
- Compare Against Statistical Baselines
-              |
-              v
-       Final Results
-```
-
-## 7. Team Members and Responsibilities
-
-The project is divided into three main responsibilities.
-
-| Member | Responsibility | Main Tasks |
+| What we changed | Why | What happened |
 |---|---|---|
-| Member 1 | Data Preparation & Financial Analysis | Data collection, cleaning, preprocessing, EDA, descriptive statistics |
-| Member 2 | Model Development & Training | VAE architecture, model training, hyperparameter experiments, synthetic data generation |
-| Member 3 | Evaluation, Baselines & Research | Literature review, statistical baselines, quantitative and qualitative evaluation, results interpretation |
+| Removed the sigmoid at the end | it squeezes the output into 0 to 1 which works for pixels but returns can be negative | the model could finally represent the data |
+| The decoder predicts how big the moves are (volatility), then we draw random moves of that size | the average move is about 0 so the size of the moves is what carries the information | daily std went from 0.02% to 0.59% (real 0.60%) |
+| Those random moves come from a Student-t (ν = 8) | it throws big numbers more often than a bell curve | excess kurtosis went from 0.85 to 2.9 (real 3.11) |
 
-All team members will contribute to research design, code integration,
-documentation, and the final presentation.
+We also warm up the KL weight over the first 40 epochs so that the model learns to use its 16-number summary before it gets pushed to keep it tidy.
 
-### Shared Responsibilities
+The final model presents encoder 64 → 128 → 128 → 16, decoder 16 → 128 → 128, about 31k parameters (which is pretty small). It trains in around a minute on a laptop CPU.
 
--   Agree on the final research question and methodology.
--   Confirm the dataset, training/test split, and sequence format.
--   Agree on primary evaluation metrics.
--   Maintain a shared GitHub repository.
--   Integrate preprocessing, model, and evaluation code.
--   Record library versions and random seeds.
--   Ensure notebooks can run in Google Colab.
--   Test the complete workflow using a fresh runtime.
--   Document the steps required to reproduce the results.
+---
 
-## 8. Repository Structure
+## Did it work?
 
-``` text
-synthetic-fx-generation/
-│
-├── README.md
-├── requirements.txt
-├── .gitignore
-│
-├── data/
-│   ├── raw/
-│   └── processed/
-│
-├── notebooks/
-│   ├── 01_data_exploration.ipynb
-│   ├── 02_preprocessing.ipynb
-│   ├── 03_vae_training.ipynb
-│   └── 04_evaluation_results.ipynb
-│
-├── src/
-│   ├── data_preprocessing.py
-│   ├── vae_model.py
-│   ├── train.py
-│   └── evaluation.py
-│
-├── outputs/
-│   ├── figures/
-│   └── synthetic_samples/
-│
-├── reports/
-│   └── literature_review.md
-│
-└── presentation/
-```
+VAE had to beat two simple baselines
 
-### Directory Description
+* **Gaussian** random numbers from a bell curve with the right mean and std.
+* **Block bootstrap** real 20 day pieces of history which we find hard to beat since it is real data.
 
-| Directory | Purpose |
-|---|---|
-| `data/raw/` | Original historical financial data |
-| `data/processed/` | Cleaned and preprocessed datasets |
-| `notebooks/` | Data exploration, preprocessing, training, and evaluation notebooks |
-| `src/` | Reusable Python source code |
-| `outputs/figures/` | Generated plots and evaluation figures |
-| `outputs/synthetic_samples/` | Generated synthetic financial sequences |
-| `reports/` | Research notes and literature review |
-| `presentation/` | Final presentation materials |
+Each one made 2,000 sequences of 64 days. This is how close each got to the real training data (1.0 = perfect)
 
-Large datasets and model checkpoints may be stored separately if they
-exceed GitHub's practical file-size limits. Instructions for obtaining
-or reproducing these files should be documented.
+![How close each method gets to the real data on each check](figures/scorecard.png)
 
-## 9. Tools and Technologies
+| Check | Real | VAE | Gaussian | Bootstrap |
+|---|---|---|---|---|
+| Daily std | 0.600% | 0.594% | 0.602% | 0.602% |
+| Excess kurtosis | 3.11 | 2.90 | 0.02 | 3.37 |
+| Days beyond 3 std | 1.11% | 1.16% | 0.30% | 1.10% |
+| Calm and wild variety between windows | 100% | **99%** | 28% | 71% |
+| Size autocorrelation, lag 10 | 0.124 | 0.106 | 0.002 | 0.066 |
+| Squared return autocorrelation, lag 1 | 0.178 | **0.076** | −0.007 | 0.201 |
 
-The project uses the following tools and libraries:
+In plain words
 
-| Tool / Library | Purpose |
-|---|---|
-| Python | Main programming language |
-| PyTorch | VAE implementation and model training |
-| NumPy | Numerical computation and array processing |
-| Pandas | Financial data processing |
-| Matplotlib | Data visualization |
-| Seaborn | Statistical visualization |
-| SciPy | Statistical analysis and Wasserstein distance |
-| Scikit-learn | Data preprocessing and standardization |
-| Statsmodels | Autocorrelation analysis |
-| Jupyter Notebook | Experimentation and documentation |
-| Google Colab | Cloud-based development and execution |
-| GitHub | Version control and team collaboration |
+* Spread, fat tails, extreme days → yes. Close to real and way better than the Gaussian.
+* Calm and wild periods → yes and better than the bootstrap.
+* Copying the training data → no. None of the 2,000 sequences are duplicates, and they sit about as far from the training windows as the Gaussian ones which didnt see the data at all.
+* Big days coming right after each other → falls short. 0.076 against 0.178.
 
-## 10. Project Progress
+For the last one, we found that about 20 extreme days out of 6,000 (like 18 and 19 December 2008) produce most of the real number. If we drop the top 1% of days, it's real 0.11 against VAE 0.095 which is much closer. The model decides one volatility level for each 64-day window and then rolls each day separately (doesnt put two big days back to back).
 
-The table below tracks the major project milestones.
+We also tested giving the decoder more volatility points per window (k = 1, 4, 8, 64) but none of them fixed it. The problem is that the model has no memory past 64 days.
 
-| Stage | Task | Status |
+![The real market's memory keeps going, the model's stops at the window edge](figures/memory.png)
+
+The real market still remembers volatility 191 days later. Our model forgets after about 52. Any model that makes fixed length windows like this will hit the same wall.
+
+---
+
+## Trying it on a trip budget
+
+The whole point of fake data is to use it for something. This is a small everyday test.
+
+Say we are saving dollars for a trip to Europe in about three months (64 working days). How much could the euro move on us?
+
+![64-day changes, real, VAE and Gaussian](figures/trip_budget.png)
+
+For the total change over three months, all three look almost the same. In 90% of stretches the euro ends somewhere between about −8% and +8%. Adding up 64 days smooths most of the detail away (a plain bell curve does just fine.)
+
+![Share of 64-day stretches with at least one day moving more than 2%](figures/worst_day.png)
+
+In real history, about 1 in 4 three-month stretches had at least one day where the euro moved more than 2%, the VAE 27%, the Gaussian 5% so it would tell us the scary day almost doesnt happen (where VAE gets right as well)
+
+(This is a toy example. The model doesn't forecast anything as it only makes plausible what if stretches.)
+
+---
+
+## Running
+
+Click the buttons to open the notebooks in Colab and run them in order.
+
+| Notebook | What it does | Open |
 |---|---|---|
-| Research | Define research question and objectives | In Progress |
-| Data | Collect EUR/USD historical data | Done |
-| Data | Clean and preprocess financial data | Done |
-| Data | Perform exploratory data analysis | Done |
-| Model | Implement VAE architecture | Pending |
-| Model | Train and validate VAE | Pending |
-| Generation | Generate synthetic return sequences | Pending |
-| Evaluation | Implement Gaussian baseline | Pending |
-| Evaluation | Implement block bootstrap baseline | Pending |
-| Evaluation | Conduct quantitative evaluation | Pending |
-| Evaluation | Conduct qualitative evaluation | Pending |
-| Results | Interpret and compare experimental results | Pending |
-| Finalization | Prepare final report and presentation | Pending |
+| `01_data_exploration` | the EDA and the three habits | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nurinnuhaa4/synthetic-fx-generation/blob/main/notebooks/01_data_exploration.ipynb) |
+| `02_preprocessing` | cleaning, returns, split, standardizing, windows | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nurinnuhaa4/synthetic-fx-generation/blob/main/notebooks/02_preprocessing.ipynb) |
+| `03_vae_model` | trains the VAE and saves 2,000 fake sequences | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nurinnuhaa4/synthetic-fx-generation/blob/main/notebooks/03_vae_model.ipynb) |
+| `04_baselines` | the Gaussian and block bootstrap baselines | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nurinnuhaa4/synthetic-fx-generation/blob/main/notebooks/04_baselines.ipynb) |
+| `05_evaluation` | every comparison in this README | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nurinnuhaa4/synthetic-fx-generation/blob/main/notebooks/05_evaluation.ipynb) |
 
-*Progress will be updated as the project develops.*
+**`05_evaluation` needs the samples from `03_vae_model`. If it can't find them then it will ask you to upload `fake_test.npz`.**
 
-## 11. Expected Contributions
+---
 
-This project aims to provide:
+## What's next
 
-1.  An implementation of a VAE adapted for financial time-series
-    generation.
-2.  Synthetic EUR/USD daily return sequences consisting of 64
-    consecutive trading-day observations.
-3.  A statistical comparison between real and synthetic financial
-    returns.
-4.  An evaluation of volatility clustering, fat tails, and extreme
-    financial movements.
-5.  A comparison between VAE-generated data and simpler statistical
-    baselines.
-6.  An analysis of the strengths and limitations of using VAEs for
-    synthetic financial data generation.
+Try giving the decoder a memory of yesterday (an autoregressive decoder), training it with several seeds, comparing it against GARCH and testing it on other currency pairs.
 
-## 12. Limitations
+---
 
-Several limitations may affect the results:
+## Our members
 
--   The model focuses on one FX currency pair, EUR/USD.
--   Daily observations may not capture intraday market behaviour.
--   A fully connected VAE may have limited ability to learn complex
-    temporal dependencies.
--   Generated sequences may underestimate extreme market movements or
-    produce overly smooth distributions.
--   A fixed sequence length of 64 observations limits the temporal
-    horizon of generated samples.
--   Similarity in statistical characteristics does not necessarily imply
-    that synthetic data can predict future exchange-rate movements.
+| | |
+|---|---|
+| **Navy** | data pipeline, shared preprocessing module, financial EDA |
+| **Fang Xi** | VAE design, training experiments, synthetic data generation |
+| **Nurin** | literature review, baseline models, evaluation framework |
 
-These limitations will be considered when interpreting the final
-results.
+## References
 
-## 13. Reproducibility
+1. Takahashi & Mizuno (2025). Generation of synthetic financial time series by diffusion models. *Quantitative Finance* 25(10). arXiv:2410.18897
+2. Wiese, Knobloch, Korn & Kretschmer (2020). Quant GANs: deep generation of financial time series. *Quantitative Finance* 20(9). arXiv:1907.06673
+3. Desai, Freeman, Wang & Beaver (2021). TimeVAE: a variational auto-encoder for multivariate time series generation. arXiv:2111.08095
+4. Bühler, Horvath, Lyons, Perez Arribas & Wood (2020). A data-driven market simulator for small data environments. arXiv:2006.14498
+5. Acciaio, Eckstein & Hou (2024). Time-causal VAE: robust financial time series generator. arXiv:2411.02947
+6. Hounwanou, Ntakirutimana & Gaba (2025). Evaluating generative models for synthetic financial data. arXiv:2512.21791
+7. Caulfield & Gleeson (2024). Systematic comparison of deep generative models applied to multivariate financial time series. arXiv:2412.06417
+8. Zhang et al. (2026). Beyond visual realism: toward reliable financial time series generation. arXiv:2601.12990
+9. Kingma & Welling (2014). Auto-encoding variational Bayes. ICLR.
 
-To support reproducibility:
+Data from the [ECB euro foreign exchange reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html). These are reference rates published for information, not prices you could trade at.
 
--   Random seeds will be fixed where applicable.
--   Model configurations and hyperparameters will be documented.
--   Preprocessing parameters will be saved.
--   Training and validation loss curves will be recorded.
--   Generated samples and evaluation outputs will be saved.
--   Required Python libraries will be listed in `requirements.txt`.
--   Notebooks will be tested in a fresh Google Colab runtime.
-
-## 14. References
-
-The following foundational works provide background for the project.
-Additional literature on financial time-series generation and evaluation
-will be documented in `reports/literature_review.md`.
-
-1.  Kingma, D. P., & Welling, M. (2014). *Auto-Encoding Variational
-    Bayes*. International Conference on Learning Representations (ICLR).
-2.  Yoon, J., Jarrett, D., & van der Schaar, M. (2019). *Time-series
-    Generative Adversarial Networks*. Advances in Neural Information
-    Processing Systems (NeurIPS).
-
-## 15. Acknowledgements
-
-This project is conducted as part of an academic course project. We
-acknowledge the course instructor for providing guidance and the
-foundational VAE implementation used as a starting point for model
-development.
+Thanks to our course instructor for the VAE example code we started from.
