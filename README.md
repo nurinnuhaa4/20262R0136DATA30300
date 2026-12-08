@@ -108,19 +108,19 @@ Each one made 2,000 sequences of 64 days. This is how close each got to the real
 
 | Check | Real | VAE | Gaussian | Bootstrap |
 |---|---|---|---|---|
-| Daily std | 0.600% | 0.594% | 0.602% | 0.602% |
-| Excess kurtosis | 3.11 | 2.90 | 0.02 | 3.37 |
-| Days beyond 3 std | 1.11% | 1.16% | 0.30% | 1.10% |
-| Calm and wild variety between windows | 100% | **99%** | 28% | 71% |
-| Size autocorrelation, lag 10 | 0.124 | 0.106 | 0.002 | 0.066 |
-| Squared return autocorrelation, lag 1 | 0.178 | **0.076** | −0.007 | 0.201 |
+| Daily std | 0.600% | 0.591% | 0.602% | 0.602% |
+| Excess kurtosis | 3.11 | 2.75 | 0.02 | 3.37 |
+| Days beyond 3 std | 1.11% | 1.14% | 0.30% | 1.10% |
+| Calm and wild variety between windows | 100% | **95%** | 28% | 71% |
+| Size autocorrelation, lag 10 | 0.124 | 0.101 | 0.002 | 0.066 |
+| Squared return autocorrelation, lag 1 | 0.178 | **0.078** | −0.007 | 0.201 |
 
 In plain words
 
 * Spread, fat tails, extreme days → yes. Close to real and way better than the Gaussian.
 * Calm and wild periods → yes and better than the bootstrap.
 * Copying the training data → no. None of the 2,000 sequences are duplicates, and they sit about as far from the training windows as the Gaussian ones which didnt see the data at all.
-* Big days coming right after each other → falls short. 0.076 against 0.178.
+* Big days coming right after each other → falls short. 0.078 against 0.178.
 
 For the last one, we found that about 20 extreme days out of 6,000 (like 18 and 19 December 2008) produce most of the real number. If we drop the top 1% of days, it's real 0.11 against VAE 0.095 which is much closer. The model decides one volatility level for each 64-day window and then rolls each day separately (doesnt put two big days back to back).
 
@@ -162,7 +162,7 @@ Click the buttons to open the notebooks in Colab and run them in order.
 | `04_baselines` | the Gaussian and block bootstrap baselines | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nurinnuhaa4/synthetic-fx-generation/blob/main/notebooks/04_baselines.ipynb) |
 | `05_evaluation` | every comparison in this README | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nurinnuhaa4/synthetic-fx-generation/blob/main/notebooks/05_evaluation.ipynb) |
 
-**`05_evaluation` needs the samples from `03_vae_model`. If it can't find them then it will ask you to upload `fake_test.npz`.**
+**The VAE samples we used for the results (k = 1, 8, 64) are saved in `outputs/synthetic_samples` so `05_evaluation` runs on its own without running `03_vae_model` first.**
 
 ---
 
@@ -192,6 +192,6 @@ Try giving the decoder a memory of yesterday (an autoregressive decoder), traini
 8. Zhang et al. (2026). Beyond visual realism: toward reliable financial time series generation. arXiv:2601.12990
 9. Kingma & Welling (2014). Auto-encoding variational Bayes. ICLR.
 
-Data from the [ECB euro foreign exchange reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html). These are reference rates published for information only.
+Data from the [ECB euro foreign exchange reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html). These are reference rates published for information, not prices you could trade at.
 
 Thanks to our course instructor for the VAE example code we started from.
