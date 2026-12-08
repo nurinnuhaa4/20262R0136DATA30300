@@ -192,6 +192,6 @@ Try giving the decoder a memory of yesterday (an autoregressive decoder), traini
 8. Zhang et al. (2026). Beyond visual realism: toward reliable financial time series generation. arXiv:2601.12990
 9. Kingma & Welling (2014). Auto-encoding variational Bayes. ICLR.
 
-Data from the [ECB euro foreign exchange reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html). These are reference rates published for information, not prices you could trade at.
+Data from the [ECB euro foreign exchange reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html). These are reference rates published for information only.
 
 Thanks to our course instructor for the VAE example code we started from.
