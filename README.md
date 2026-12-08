@@ -162,7 +162,7 @@ Click the buttons to open the notebooks in Colab and run them in order.
 | `04_baselines` | the Gaussian and block bootstrap baselines | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nurinnuhaa4/synthetic-fx-generation/blob/main/notebooks/04_baselines.ipynb) |
 | `05_evaluation` | every comparison in this README | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nurinnuhaa4/synthetic-fx-generation/blob/main/notebooks/05_evaluation.ipynb) |
 
-**The VAE samples we used for the results (k = 1, 8, 64) are saved in `outputs/synthetic_samples` so `05_evaluation` runs on its own without running `03_vae_model` first.**
+**WE JUST FIXED THE RUN ISSUE: The VAE samples we used for the results (k = 1, 8, 64) are already saved in `outputs/synthetic_samples` so `05_evaluation` can now run on its own without running `03_vae_model` first!!** (& no need to upload `fake_test.npz` to get samples from `03_vae_model`)
 
 ---
 
